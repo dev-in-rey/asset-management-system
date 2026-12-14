@@ -1,0 +1,8 @@
+node_modules/
+.next/
+.tooling/
+.env*
+!.env.example
+*.tsbuildinfo
+coverage/
+supabase/.temp/

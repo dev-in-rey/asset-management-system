@@ -59,6 +59,7 @@ const invitation = z.object({ name: text, email: z.email().transform((email) => 
 
 export async function adminAction(action: string, _state: FormState, input: FormData): Promise<FormState> {
   const actor = await requireActor();
+  if (actor.tenant) return {error:'Application administration is unavailable in the SharePoint pilot.'};
   const session = await identity(actor);
   if (!hasGrant(session.grants, 'admin')) return { error: 'Administrator access is required.' };
   try {

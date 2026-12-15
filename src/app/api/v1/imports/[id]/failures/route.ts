@@ -6,6 +6,7 @@ import { csv } from '@/modules/reports';
 export async function GET(_request:Request,{params}:{params:Promise<{id:string}>}) {
   const actor = await verifiedActor();
   if (!actor) return Response.json({error:'Authentication with MFA is required.'},{status:401});
+  if (actor.tenant) return Response.json({error:'Import failure reports are unavailable in the SharePoint pilot.'},{status:503});
   const {id} = await params;
   if (!z.uuid().safeParse(id).success) return Response.json({error:'Import unavailable.'},{status:404});
   const result = await database(actor,async (sql) => {

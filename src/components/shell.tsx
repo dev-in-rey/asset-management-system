@@ -5,14 +5,14 @@ import { signOut } from '@/app/auth-actions';
 import { hasGrant, type Grant } from '@/modules/assets';
 import { SidebarLink } from './sidebar-link';
 
-export function Shell({ children, name, email, grants = [], preview = false, current = '' }: {
-  children: ReactNode; name: string; email?: string; grants?: Grant[]; preview?: boolean; current?: string;
+export function Shell({ children, name, email, grants = [], preview = false, current = '', registryOnly = false }: {
+  children: ReactNode; name: string; email?: string; grants?: Grant[]; preview?: boolean; current?: string; registryOnly?: boolean;
 }) {
   const imports = ['admin','accounting','technical'].some((role) => hasGrant(grants, role));
   const admin = hasGrant(grants, 'admin');
   const mainLinks = preview ? [
     [LayoutDashboard, '/setup', 'Dashboard'], [Box, '/setup#registry', 'Asset registry'],
-  ] as const : [
+  ] as const : registryOnly ? [[Box, '/assets', 'Asset registry']] as const : [
     [LayoutDashboard, '/', 'Dashboard'], [Box, '/assets', 'Asset registry'],
     [FileChartColumn, '/reports', 'Reports'],
   ] as const;
@@ -25,7 +25,7 @@ export function Shell({ children, name, email, grants = [], preview = false, cur
       </Suspense>)}
     </div>;
   const navigation = <div className="side-content">{group('Workspace', mainLinks)}
-    {imports && group('Data management', workflowLinks)}{admin && group('System', adminLinks)}</div>;
+    {imports && !registryOnly && group('Data management', workflowLinks)}{admin && !registryOnly && group('System', adminLinks)}</div>;
   return <div className="shell">
     <a href="#main-content" className="skip">Skip to content</a>
     <aside className="sidebar"><Link href={preview ? '/setup' : '/'} className="brand">

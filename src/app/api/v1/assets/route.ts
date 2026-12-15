@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { appOrigin, verifiedActor } from '@/modules/auth';
-import { assets, parseFilters, runCommand } from '@/modules/assets';
+import { assetPage, parseFilters, runCommand } from '@/modules/assets';
 import { publicError } from '@/modules/database';
 import { isAssetCommand } from '@/modules/validation';
 
@@ -10,8 +10,8 @@ export async function GET(request: Request) {
   if (!actor) return Response.json({ error:'Authentication with MFA is required.' },{ status:401,headers });
   try {
     const filters = parseFilters(Object.fromEntries(new URL(request.url).searchParams));
-    const rows = await assets(actor,filters);
-    return Response.json({ data: rows.slice(0,25), nextCursor: rows.length > 25 ? rows[24].id : null },{ headers });
+    const page = await assetPage(actor,filters);
+    return Response.json({ data: page.rows, nextCursor: page.nextCursor },{ headers });
   } catch (error) {
     if (error instanceof z.ZodError) return Response.json({ error:'Invalid asset filters.' },{ status:400,headers });
     const result = publicError(error);

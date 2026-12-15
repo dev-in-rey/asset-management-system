@@ -2,6 +2,8 @@
 
 ITAMS connects Accounting and Technical Support records under one asset ID. The application uses Next.js and PostgreSQL with Supabase Auth and private Storage.
 
+The SharePoint refactor adds an opt-in read-only pilot. See [SharePoint pilot setup and status](docs/sharepoint-pilot.md).
+
 ## Run locally
 
 Install Node.js 24 LTS or use the workspace’s portable Node runtime if present. Run `npm ci` and `npm run dev` from the project folder. Open `http://localhost:3000`. With no credentials, the application opens a read-only dashboard containing sample data.

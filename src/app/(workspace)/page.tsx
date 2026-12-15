@@ -1,4 +1,5 @@
 import { requireActor } from '@/modules/auth';
+import { redirect } from 'next/navigation';
 import { identity, hasGrant } from '@/modules/assets';
 import { dashboardData } from '@/modules/reports';
 import { BarList, Dashboard } from '@/components/dashboard';
@@ -7,6 +8,7 @@ import { FinanceTable } from '@/components/report-tables';
 
 export default async function Home() {
   const actor = await requireActor();
+  if (actor.tenant) redirect('/assets');
   const { grants } = await identity(actor);
   const financial = hasGrant(grants,'accounting') || hasGrant(grants,'financial_read');
   const technical = hasGrant(grants,'technical');

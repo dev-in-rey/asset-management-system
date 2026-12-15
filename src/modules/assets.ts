@@ -4,6 +4,10 @@ import { z } from 'zod';
 import type { Actor } from './auth';
 import { database, DomainError } from './database';
 import { commands, listFilters, type AssetCommand } from './validation';
+import { dataProvider, sharePointRegistrationEnabled } from './data-provider';
+import { sharePointAssetDetail, sharePointAssetPage, sharePointIdentity, sharePointReferences } from './sharepoint/registry';
+import { sharePointList } from './sharepoint/client';
+import { registerSharePointAsset, RegistrationConflict, type RegistrationStore } from './sharepoint/registration';
 
 export type Grant = { role_id: string; department_id: string | null };
 export type Option = { id: string; code: string; name: string; active: boolean; department_id?: string;
@@ -16,6 +20,7 @@ export type AssetRow = {
 export type Filters = z.infer<typeof listFilters>;
 
 export async function identity(actor: Actor) {
+  if (actor.tenant) return sharePointIdentity(actor.tenant,actor.subject);
   return database(actor, async (sql) => {
     const [user] = await sql<{ id: string; name: string; email: string }[]>`
       select id,name,email from itams.users where id=itams.actor_id()`;
@@ -30,7 +35,9 @@ export function hasGrant(grants: Grant[], role: string, department?: string) {
 }
 
 export function parseFilters(search: Record<string, string | string[] | undefined>) {
-  return listFilters.parse(Object.fromEntries(Object.entries(search).filter(([, value]) => typeof value === 'string' && value)));
+  const filters = listFilters.parse(Object.fromEntries(Object.entries(search).filter(([, value]) => typeof value === 'string' && value)));
+  if (filters.cursor && dataProvider() !== 'sharepoint') z.uuid().parse(filters.cursor);
+  return filters;
 }
 
 export function listReferenceFilters(params: Record<string, string | string[] | undefined>) {
@@ -46,6 +53,7 @@ export function listReferenceFilters(params: Record<string, string | string[] | 
 }
 
 export async function referenceData(actor: Actor, admin = false) {
+  if (actor.tenant) return sharePointReferences(actor);
   return database(actor, async (sql) => ({
     departments: await sql<Option[]>`select * from itams.departments order by name`,
     categories: await sql<Option[]>`select * from itams.asset_categories order by name`,
@@ -98,6 +106,12 @@ export async function assets(actor: Actor, filters: Filters) {
   return database(actor, (sql) => assetList(sql, filters, 26));
 }
 
+export async function assetPage(actor: Actor, filters: Filters) {
+  if (actor.tenant) return sharePointAssetPage(actor,filters);
+  const rows = await assets(actor,filters);
+  return {rows: rows.slice(0,25), nextCursor: rows.length > 25 ? rows[24].id : null};
+}
+
 type DetailFields = Record<string, string | number | boolean | null>;
 export type DetailAsset = DetailFields & {
   id: string; name: string; version: number; department_id: string; category_id: string; lifecycle: string;
@@ -112,6 +126,7 @@ export type AuditRecord = {
 };
 
 export async function assetDetail(actor: Actor, id: string) {
+  if (actor.tenant) return sharePointAssetDetail(actor,id);
   return database(actor, async (sql) => {
     const [asset] = await sql<DetailAsset[]>`
       select a.*,d.name as department,cat.name as category,c.display_code as code
@@ -149,6 +164,38 @@ export async function auditRows(sql: postgres.TransactionSql, assetId?: string) 
 }
 
 export async function runCommand(actor: Actor, command: AssetCommand, input: unknown, commandKey?: string) {
+  if (actor.tenant) {
+    if (command !== 'register' || !sharePointRegistrationEnabled()) {
+      throw new DomainError('This operation is unavailable in the SharePoint pilot.',503);
+    }
+    const account = await identity(actor);
+    const roles = account.grants.filter((grant) => grant.department_id === null).map((grant) => grant.role_id);
+    if (!account.user || !roles.some((role) => ['accounting','technical'].includes(role))) {
+      throw new DomainError('Accounting or Technical Support access is required.',403);
+    }
+    const fields = commands.register.safeParse(input);
+    const key = z.uuid().safeParse(commandKey);
+    if (!fields.success || !key.success) throw new DomainError('Enter a valid equipment record and idempotency key.');
+    const store: RegistrationStore = {
+      get(name, column, value) {
+        const {graph,id,fields} = sharePointList(name);
+        return graph.one(id,fields,column,value);
+      },
+      insert(name, fields) {
+        const {graph,id} = sharePointList(name);
+        return graph.create(id,fields);
+      },
+      patch(name, item, fields) {
+        const {graph,id} = sharePointList(name);
+        return graph.update(id,item,fields);
+      },
+    };
+    try { return await registerSharePointAsset(store,{id:account.user.id,roles},fields.data,key.data); }
+    catch (error) {
+      if (error instanceof RegistrationConflict) throw new DomainError(error.message,409);
+      throw error;
+    }
+  }
   const parsed = commands[command].safeParse(input);
   if (!parsed.success) throw new DomainError(parsed.error.issues.map((issue) =>
     `${issue.path.join('.').replaceAll('_', ' ')}: ${issue.message}`).join(' · '));

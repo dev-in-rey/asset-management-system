@@ -33,7 +33,7 @@ export function Dashboard({ metrics, departments, recent, register, reconcile, s
     <PageHead title="Asset overview" description="Monitor equipment, lifecycle status, and records that need attention.">
       {register && <Link href="/assets/new" className="btn btn-primary"><Plus size={17} aria-hidden/>Register asset</Link>}
     </PageHead>
-    {sample && <p className="notice">You’re viewing sample data. Connect Supabase to sign in and manage live records.</p>}
+    {sample && <p className="notice">You’re viewing sample data. Connect a data source to sign in and view your organization’s records.</p>}
     <div className="card metric-grid">{totals.map(([label,value,href]) => <div className="pad metric" key={label}>
       {sample ? <span className="metric-head">{label}</span> : <Link className="metric-head" href={href}>{label}<ArrowUpRight size={15} aria-hidden/></Link>}
       <strong>{value.toLocaleString()}</strong>

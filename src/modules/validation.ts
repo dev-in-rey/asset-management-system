@@ -53,7 +53,7 @@ export type AssetCommand = keyof typeof commands;
 export const listFilters = z.object({
   q: z.string().trim().max(160).optional(), category: uuid.optional(), department: uuid.optional(),
   location: uuid.optional(), lifecycle: z.enum(lifecycles).optional(), operational: z.enum(operationalStates).optional(),
-  acquiredFrom: date.optional(), acquiredTo: date.optional(), cursor: uuid.optional(),
+  acquiredFrom: date.optional(), acquiredTo: date.optional(), cursor: z.string().max(12000).optional(),
   attention: z.enum(['available','maintenance','incomplete']).optional(),
   archived: z.enum(['yes']).optional(),
 });

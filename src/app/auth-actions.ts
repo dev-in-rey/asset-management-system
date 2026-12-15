@@ -3,11 +3,20 @@
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { appOrigin, authClient, configured } from '@/modules/auth';
+import { dataProvider } from '@/modules/data-provider';
+import { beginEntraSignIn, clearEntraSession } from '@/modules/sharepoint/entra';
 
 export type AuthState = { error?: string; message?: string; factor?: string; qr?: string; secret?: string };
 
 export async function authAction(action: string, previous: AuthState, form: FormData): Promise<AuthState> {
   if (!configured()) redirect('/setup');
+  if (dataProvider() === 'sharepoint') {
+    if (action !== 'login') return { error: 'Manage your work account through Microsoft Entra ID.' };
+    let destination: string;
+    try { destination = await beginEntraSignIn(); }
+    catch { return { error: 'Unable to start Microsoft sign-in. Contact your ITAMS administrator.' }; }
+    redirect(destination);
+  }
   const client = await authClient();
   const email = String(form.get('email') ?? '').trim().toLowerCase();
   const password = String(form.get('password') ?? '');
@@ -56,6 +65,10 @@ export async function authAction(action: string, previous: AuthState, form: Form
 }
 
 export async function signOut() {
+  if (dataProvider() === 'sharepoint') {
+    await clearEntraSession();
+    redirect('/login');
+  }
   if (configured()) {
     const client = await authClient();
     await client.auth.signOut({ scope: 'local' });

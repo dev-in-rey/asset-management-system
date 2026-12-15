@@ -33,7 +33,7 @@ export default async function AssetPage({ params, searchParams }: {
   const tech = hasGrant(grants,'technical',asset.department_id);
   const financeRead = accounting || hasGrant(grants,'financial_read',asset.department_id);
   const techRead = tech || admin || hasGrant(grants,'viewer',asset.department_id);
-  const editable = !asset.archived_at;
+  const editable = !asset.archived_at && !actor.tenant;
   const financialClosed = financial?.financial_status === 'disposed' || financial?.financial_status === 'not_applicable';
   const assigned = ['registered','inventory','deployed'].includes(asset.lifecycle);
   const tabs = [['overview','Overview'], ...(financeRead ? [['financial','Financial']] : []), ...(techRead ? [['technical','Technical']] : []),
@@ -42,7 +42,7 @@ export default async function AssetPage({ params, searchParams }: {
   return <>
     <PageHead title={asset.name} description={`${asset.code ?? 'Legacy asset code pending'} · ${asset.category} · ${asset.department}`}>
       <Status value={asset.archived_at ? 'archived' : asset.lifecycle}/>
-      <Link className="btn" href={`/reports?type=history&id=${id}`}>Asset history report</Link>
+      {!actor.tenant && <Link className="btn" href={`/reports?type=history&id=${id}`}>Asset history report</Link>}
       <Link className="btn" href="/assets">Back to registry</Link>
     </PageHead>
     <nav className="tabs no-print" aria-label="Asset sections">{tabs.map(([key,label]) =>

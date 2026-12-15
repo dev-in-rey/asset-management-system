@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { condition, GraphError, GraphLists } from '../src/modules/sharepoint/graph.ts';
-import { fromMinorUnits, normalizeCode, toMinorUnits } from '../src/modules/sharepoint/codec.ts';
-import { sharePointSchema } from '../src/modules/sharepoint/schema.ts';
-import { registerSharePointAsset, type RegistrationStore } from '../src/modules/sharepoint/registration.ts';
-import type { ListItem } from '../src/modules/sharepoint/graph.ts';
-import { canReadAsset, canReadFinancialAsset } from '../src/modules/sharepoint/policy.ts';
+import { condition, GraphError, GraphLists } from '../src/shared/server/sharepoint/graph.ts';
+import { fromMinorUnits, normalizeCode, toMinorUnits } from '../src/shared/server/sharepoint/codec.ts';
+import { sharePointSchema } from '../src/shared/server/sharepoint/schema.ts';
+import { registerSharePointAsset, type RegistrationStore } from '../src/features/assets/model/sharepoint-registration.ts';
+import type { ListItem } from '../src/shared/server/sharepoint/graph.ts';
+import { canReadAsset, canReadFinancialAsset } from '../src/features/assets/model/sharepoint-policy.ts';
+import { registryBucketReady, registryQueryColumns, registrySchemaIssues } from '../src/features/sharepoint-connection/model/registry-schema.ts';
 
 function fixture(...replies: Response[]) {
   const requests: {url: URL; init?: RequestInit}[] = [];
@@ -28,6 +29,38 @@ test('Graph reads use indexed field filters and Microsoft continuations',async (
   await assert.rejects(lists.page('asset-list',['AssetGuid'],undefined,'https://external.example/items'),/Unexpected SharePoint continuation/);
   await assert.rejects(lists.page('asset-list',['AssetGuid'],undefined,next.replace('asset-list','finance-list')),/Unexpected SharePoint continuation/);
   assert.equal(requests.length,2);
+});
+
+test('registry verification detects missing schema fields and invalid storage buckets', () => {
+  const assets = sharePointSchema.find((resource) => resource.urlName === 'Assets')!;
+  const fields = assets.columns.map((entry) => ({
+    name:entry.name, indexed:entry.indexed, enforceUniqueValues:entry.unique,
+    ...(entry.kind === 'choice' ? {choice:{}} : {text:{}}),
+  }));
+  assert.ok(registryQueryColumns.every((column) => fields.some((field) => field.name === column)));
+  assert.deepEqual(registrySchemaIssues(fields),[]);
+  assert.deepEqual(registrySchemaIssues(fields.filter((field) => field.name !== 'QueryBucket')),['QueryBucket is missing.']);
+  assert.deepEqual(registrySchemaIssues(fields.map((field) => field.name === 'AssetGuid' ? {...field,indexed:false} : field)),
+    ['AssetGuid needs a SharePoint index.']);
+  const row = {
+    AssetGuid:'00000000-0000-4000-8000-000000000001',DepartmentGuid:'00000000-0000-4000-8000-000000000002',
+    QueryBucket:'01',DepartmentBucket:'00000000-0000-4000-8000-000000000002:01',
+  };
+  assert.ok(registryBucketReady(row));
+  assert.equal(registryBucketReady({...row,QueryBucket:'02'}),false);
+  assert.equal(registryBucketReady({...row,DepartmentBucket:undefined}),false);
+});
+
+test('Graph connection checks read list metadata and page through the configured list columns', async () => {
+  const next = 'https://graph.microsoft.com/v1.0/sites/test.example,site,web/lists/asset-list/columns?$skiptoken=two';
+  const {requests,lists} = fixture(Response.json({displayName:'Assets'}),
+    Response.json({value:[{name:'AssetGuid'}],'@odata.nextLink':next}),Response.json({value:[{name:'QueryBucket'}]}));
+  assert.equal((await lists.listMetadata('asset-list')).displayName,'Assets');
+  assert.deepEqual((await lists.listColumns('asset-list')).map(({name}) => name),['AssetGuid','QueryBucket']);
+  assert.equal(requests[2].url.href,next);
+  assert.ok(requests.every(({init}) => (init?.method ?? 'GET') === 'GET'));
+  const bad = fixture(Response.json({value:[],'@odata.nextLink':next.replace('asset-list','finance-list')}));
+  await assert.rejects(bad.lists.listColumns('asset-list'),/Unexpected SharePoint column continuation/);
 });
 
 test('Graph retries throttled reads and requires real ETags for writes',async () => {
@@ -113,4 +146,30 @@ test('registration reserves a code and resumes an interrupted write without publ
   await assert.rejects(registerSharePointAsset(store,actor,input,'other-request'),/already reserved/);
   await assert.rejects(registerSharePointAsset(store,actor,{...input,name:'Changed'},'request'),/bound to another request/);
   assert.equal(items.get('Assets')?.length,1);
+});
+
+test('SharePoint document transfers use the library drive and keep Graph credentials off download URLs',async ()=>{
+  const calls: {url:string; authorization:string|null; method:string|undefined}[] = [];
+  const transport: typeof fetch = async (input,options)=>{
+    const url = String(input);
+    calls.push({url,authorization:new Headers(options?.headers).get('authorization'),method:options?.method});
+    if (url.includes('/lists/library/drive')) return Response.json({id:'drive'});
+    if (url.endsWith('/createUploadSession')) return Response.json({uploadUrl:'https://tenant.sharepoint.com/upload',expirationDateTime:'2026-12-15T12:00:00Z'});
+    if (url.endsWith('/content')) return new Response(null,{status:302,headers:{location:'https://tenant.sharepoint.com/download'}});
+    return new Response('workbook');
+  };
+  const graph = new GraphLists('site',async ()=>'secret',transport);
+  const upload = await graph.uploadSession('library','input.xlsx');
+  assert.equal(upload.uploadUrl,'https://tenant.sharepoint.com/upload');
+  assert.equal(calls[1].method,'POST');
+  assert.equal((await graph.downloadFile('library','input.xlsx',100))?.toString(),'workbook');
+  assert.equal(calls.at(-2)?.authorization,'Bearer secret');
+  assert.equal(calls.at(-1)?.authorization,null);
+  await assert.rejects(graph.downloadFile('library','input.xlsx',2),/larger than/);
+});
+
+test('finance workflow payloads, fingerprint claims, and documents live on the Finance site',()=>{
+  for (const name of ['FinanceCommandPlans','FinanceImportFingerprints','FinanceImportRows','ITAMSFinanceDocuments']) {
+    assert.equal(sharePointSchema.find((resource)=>resource.urlName===name)?.site,'finance');
+  }
 });

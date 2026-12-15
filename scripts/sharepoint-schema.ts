@@ -1,4 +1,4 @@
-import { sharePointSchema } from '../src/modules/sharepoint/schema.ts';
+import { sharePointSchema } from '../src/shared/server/sharepoint/schema.ts';
 
 const manifest = sharePointSchema.map((resource) => ({
   ...resource,

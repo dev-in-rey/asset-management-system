@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
-import { fileLimit, mapWorkbook, readWorkbook } from '../src/modules/workbook.ts';
-import { normalizeCode, toMinorUnits } from '../src/modules/sharepoint/codec.ts';
+import { fileLimit } from '../src/features/imports/model/limits.ts';
+import { mapWorkbook, readWorkbook } from '../src/features/imports/model/workbook.ts';
+import { normalizeCode, toMinorUnits } from '../src/shared/server/sharepoint/codec.ts';
 
 const lookup = z.record(z.string(),z.uuid());
 const config = z.strictObject({

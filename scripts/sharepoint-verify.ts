@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { sharePointSchema } from '../src/modules/sharepoint/schema.ts';
+import { sharePointSchema } from '../src/shared/server/sharepoint/schema.ts';
 
 const clientConfig = (site: 'core' | 'finance') => {
   const key = site.toUpperCase();

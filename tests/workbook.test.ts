@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { readWorkbook, mapWorkbook } from '../src/modules/workbook.ts';
+import { readWorkbook, mapWorkbook } from '../src/features/imports/model/workbook.ts';
 
 test('CSV mappings preserve leading zeros, source values, and blank-field semantics', async () => {
   const workbook = await readWorkbook(Buffer.from('Asset Code,Price,Invoice\r\n0004,120.50,\r\n0005,broken,INV\r\n'), 'source.csv');

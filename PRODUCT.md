@@ -35,7 +35,7 @@ Use ITAMS as the product name. The application metadata uses Centralized IT Asse
 ## Evidence on Hand
 
 - `src/app/setup/page.tsx` provides a read-only dashboard populated with sample inventory and asset records.
-- `tests/workbook.test.ts` and `tests/database.test.ts` capture supported workbook and database behavior.
+- `tests/workbook.test.ts` and `tests/sharepoint.test.ts` capture supported workbook and SharePoint behavior.
 
 ## Product Principles
 
